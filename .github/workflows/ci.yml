@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Node ${{ matrix.node }} / PostgreSQL 17
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: example
+          POSTGRES_PASSWORD: integration-only
+          POSTGRES_DB: example
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd="pg_isready -U example -d example"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      PGHOST: 127.0.0.1
+      PGUSER: example
+      PGPASSWORD: integration-only
+      PGDATABASE: example
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - run: npm test
+        env:
+          PGPORT: ${{ job.services.postgres.ports['5432'] }}
+      - run: npm audit --omit=dev --audit-level=high
+
+  publish:
+    name: Publish to npm
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: quality
+    runs-on: ubuntu-latest
+    environment: npm
+    concurrency:
+      group: npm-publish-${{ github.ref }}
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - run: npm install --global npm@latest
+      - name: Check tag and npm version
+        id: release
+        run: node scripts/check-release.mjs
+      - if: steps.release.outputs.publish == 'true'
+        run: npm ci
+      - if: steps.release.outputs.publish == 'true'
+        run: npm publish --provenance --access public

@@ -1,17 +1,20 @@
 # Changelog
 
-## [Unreleased]
+## [3.0.0] (unreleased)
+
+### Breaking changes
+- Use the scoped package `@nayzo/postgresdb-mcp` with Node.js 22.12 or later. The executable name is unchanged.
+- `query` accepts one statement per call. Confirmed writes are limited to data manipulation and row locks. Session commands, DDL, and arbitrary direct function calls are no longer supported.
+- Removed connection host and database names from tool responses. Reads report returned rows in `rowCount`; query and metadata results can be truncated.
+- Tool arguments and configuration values are strictly validated. Quote case-sensitive identifiers and omit `SCHEMA` if no scope is needed.
 
 ### Security
-- Hardened write detection in `query` to prevent bypasses where writes were hidden in multi-statement payloads (e.g. `PREPARE ...; EXECUTE ...`).
-- SQL safety analysis now ignores comments/quoted literals (including dollar-quoted blocks) before inspection.
-- Added DB-level enforcement: queries without explicit `confirm_write="WRITE"` now run in `BEGIN READ ONLY`, blocking side-effect writes at PostgreSQL level.
-- Added optional schema scope enforcement (`POSTGRES_{ENV}_SCHEMA`): explicit references to non-allowed schemas are blocked.
+- Replaced keyword matching with PostgreSQL syntax-tree inspection and extended-protocol single-statement execution. Reads stay in PostgreSQL read-only transactions regardless of the confirmation argument.
+- Added transaction-local schema scope, bounded results, timeouts, isolated connection pools, and sanitized errors.
 
-### Changed
-- Write guard is now fail-closed: statements outside an explicit read-only subset (`SELECT`, `WITH`, `VALUES`, `SHOW`, `TABLE`, `EXPLAIN`) are treated as write-sensitive.
-- `list-tables`, `describe-table`, and `list-schemas` now validate unknown environments consistently before logging/querying.
-- When `POSTGRES_{ENV}_SCHEMA` is configured, `list-tables`/`describe-table` are constrained to that scope and `query` runs with `SET LOCAL search_path` for additional isolation.
+### Added
+- Migrated to the official SDK's `McpServer` tool API with Zod schemas.
+- Added Node.js unit tests and real MCP integration tests with PostgreSQL, CI on Node.js 22 and 24, and npm Trusted Publishing.
 
 ## [2.1.0] - 2026-03-20
 
@@ -19,11 +22,11 @@
 - Config now loaded from a `.env` file instead of `config.json`
   - Before: `postgresdb-mcp --config /path/to/config.json`
   - After: `postgresdb-mcp --env /path/to/.env` (or `.env` in CWD by default)
-- `config.json` and `config.example.json` removed — use `.env.dist` as the template
+- `config.json` and `config.example.json` removed. Use `.env.dist` as the template.
 - Write protection reworked: `protected` flag replaced by `ALLOW_WRITES`
   - Before: `protected=true` + `confirm_write=true` (boolean)
   - After: `ALLOW_WRITES=false` (default, writes blocked) or `ALLOW_WRITES=true` (writes allowed with `confirm_write="WRITE"`)
-- `confirm_write` parameter changed from boolean to string — must equal `"WRITE"` (exact, case-sensitive)
+- `confirm_write` changed from boolean to string. It must equal `"WRITE"` (exact, case-sensitive).
 
 ### Added
 - `.env`-based configuration: environments auto-discovered from `POSTGRES_{ENV}_HOST` variables, order preserved
@@ -50,8 +53,8 @@
 - Color/logging helpers moved before pool initialization in source for clarity
 
 ### Fixed
-- SSL previously used `rejectUnauthorized: false` unconditionally — now defaults to `true`
-- `write:blocked` log entry was dead code — removed (blocked writes return early before reaching the log)
+- SSL previously used `rejectUnauthorized: false` unconditionally; it now defaults to `true`.
+- Removed the dead `write:blocked` log entry (blocked writes return early before reaching the log).
 
 ## [2.0.0] - 2026-02-25
 
