@@ -21,7 +21,8 @@ function readJson(text) {
 
 const result = readJson(check.stdout);
 let publish;
-if (check.status === 0 && result === version) {
+// npm 11 returns a string, npm 12 returns an array.
+if (check.status === 0 && [result].flat().includes(version)) {
   console.log("This version is already on npm. Skipping publication.");
   publish = false;
 } else if (check.status !== 0 && (result?.error?.code === "E404" || result?.error?.code === "ETARGET")) {
